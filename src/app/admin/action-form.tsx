@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import type { ActionState } from "./actions";
 
 /** Form bound to a server action that returns { error | ok }; shows the result inline. */
-export function ActionForm({ action, children, className, submit, pendingText = "İşleniyor…", tone = "ink", confirm, small }: {
+export function ActionForm({ action, children, className, submit, pendingText = "…", tone = "ink", confirm, small }: {
   action: (s: ActionState, f: FormData) => Promise<ActionState>; children?: React.ReactNode; className?: string; submit: string; pendingText?: string; tone?: "ink" | "danger" | "quiet"; confirm?: string; small?: boolean;
 }) {
   const [state, run, pending] = useActionState(action, null);

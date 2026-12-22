@@ -1,4 +1,5 @@
 "use server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { z } from "zod";
@@ -7,6 +8,7 @@ import { db } from "@/lib/db";
 import { audit, login, logout, requireAdmin } from "@/server/admin/auth";
 import { createBlock, manualBooking, reassignVehicle, setStatus, TRANSITIONS } from "@/server/admin/ops";
 import { BookingError } from "@/server/booking";
+import { getLang, LANG_COOKIE } from "./i18n";
 import type { BookingStatus } from "@/generated/prisma/client";
 
 export type ActionState = { error?: string; ok?: string; email?: string } | null;
@@ -25,20 +27,52 @@ const TR: Record<string, string> = {
   EXTRA_NOT_FOUND: "Ekstra bulunamadı.",
   BAD_EXTRA_QTY: "Ekstra adedi geçersiz.",
 };
-const fail = (e: unknown): ActionState => {
-  if (e instanceof BookingError) return { error: TR[e.code] ?? e.message };
+const EN: Record<string, string> = {
+  SOLD_OUT: "No vehicle of this model is free for these dates.",
+  INVALID_RANGE: "The end date must be after the start.",
+  INVALID_DATE: "Invalid date.",
+  LEAD_TIME: "Pick-up time cannot be in the past.",
+  TOO_FAR: "Bookings can be made at most 18 months ahead.",
+  MIN_DAYS: "Below the minimum rental period.",
+  MAX_DAYS: "Maximum rental period exceeded.",
+  MODEL_NOT_FOUND: "Vehicle model not found.",
+  LOCATION_NOT_FOUND: "Location not found.",
+  EXTRA_NOT_FOUND: "Extra not found.",
+  BAD_EXTRA_QTY: "Invalid extra quantity.",
+  NOT_FOUND: "Booking not found.",
+  BAD_TRANSITION: "This status change is not allowed.",
+  CONFLICT: "The booking changed in the meantime, refresh the page.",
+  BAD_VEHICLE: "This vehicle does not belong to the booked model.",
+};
+const fail = async (e: unknown): Promise<ActionState> => {
+  const en = (await getLang()) === "en";
+  if (e instanceof BookingError) {
+    if (!en) return { error: TR[e.code] ?? e.message };
+    const clash = /Bu aralıkta rezervasyon var: (\S+?)\./.exec(e.message);
+    if (e.code === "OVERLAP") return { error: clash ? `There is a booking in this range: ${clash[1]}. Change the vehicle first.` : "The vehicle is already booked for these dates." };
+    const blocked = /bloklu: (.*)$/.exec(e.message);
+    if (e.code === "BLOCKED") return { error: `The vehicle is blocked for these dates: ${blocked?.[1] ?? ""}` };
+    return { error: EN[e.code] ?? e.message };
+  }
   if (e instanceof z.ZodError) return { error: e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join(", ") };
   console.error("[admin]", e instanceof Error ? e.message : e);
-  return { error: "Beklenmeyen bir hata oldu" };
+  return { error: en ? "An unexpected error occurred" : "Beklenmeyen bir hata oldu" };
 };
+
+export async function setLangAction(f: FormData) {
+  const lang = f.get("lang") === "en" ? "en" : "tr";
+  (await cookies()).set(LANG_COOKIE, lang, { path: "/admin", maxAge: 31_536_000, sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production" });
+  refresh();
+}
 
 export async function loginAction(_: ActionState, f: FormData): Promise<ActionState> {
   const email = String(f.get("email") ?? ""), password = String(f.get("password") ?? "");
   const r = await login(email, password);
   // React resets uncontrolled fields after an action: echo the email back so it is kept.
-  if (r === "LOCKED") return { error: "Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.", email };
-  if (r === "RATE_LIMITED") return { error: "Çok fazla deneme. Biraz bekleyin.", email };
-  if (r) return { error: "E-posta veya şifre hatalı.", email };
+  const en = (await getLang()) === "en";
+  if (r === "LOCKED") return { error: en ? "Too many failed attempts. Try again in 15 minutes." : "Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.", email };
+  if (r === "RATE_LIMITED") return { error: en ? "Too many attempts. Please wait a moment." : "Çok fazla deneme. Biraz bekleyin.", email };
+  if (r) return { error: en ? "Incorrect e-mail or password." : "E-posta veya şifre hatalı.", email };
   redirect("/admin");
 }
 
@@ -55,7 +89,7 @@ export async function statusAction(_: ActionState, f: FormData): Promise<ActionS
     const b = await setStatus(ref, next);
     await audit(a.id, `status:${b.status}->${next}`, "Booking", b.id);
     refresh();
-    return { ok: "Durum güncellendi" };
+    return { ok: (await getLang()) === "en" ? "Status updated" : "Durum güncellendi" };
   } catch (e) {
     return fail(e);
   }
@@ -69,7 +103,7 @@ export async function reassignAction(_: ActionState, f: FormData): Promise<Actio
     const r = await reassignVehicle(ref, vehicleId);
     await audit(a.id, "reassign", "Booking", r.id, r);
     refresh();
-    return { ok: "Araç değiştirildi" };
+    return { ok: (await getLang()) === "en" ? "Vehicle changed" : "Araç değiştirildi" };
   } catch (e) {
     return fail(e);
   }
@@ -83,7 +117,7 @@ export async function blockAction(_: ActionState, f: FormData): Promise<ActionSt
     const blk = await createBlock(v.vehicleId, local(v.startDate, v.startTime), local(v.endDate, v.endTime), v.reason);
     await audit(a.id, "block_create", "Vehicle", v.vehicleId, { blockId: blk.id, reason: v.reason });
     refresh();
-    return { ok: "Blokaj eklendi" };
+    return { ok: (await getLang()) === "en" ? "Block added" : "Blokaj eklendi" };
   } catch (e) {
     return fail(e);
   }
@@ -181,7 +215,7 @@ export async function saleCarSaveAction(_: ActionState, f: FormData): Promise<Ac
       await audit(a.id, "sale_create", "SaleCar", c.id);
     }
     refresh();
-    return { ok: "Kaydedildi" };
+    return { ok: (await getLang()) === "en" ? "Saved" : "Kaydedildi" };
   } catch (e) {
     return fail(e);
   }
