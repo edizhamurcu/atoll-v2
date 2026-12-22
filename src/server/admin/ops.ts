@@ -37,25 +37,30 @@ export async function dashboard() {
   await connection();
   await requireAdmin();
   const { start, end } = dayBounds(todayLocal());
-  const [pickups, returns, fleet, pending, upcoming] = await Promise.all([
+  const weekEnd = new Date(end.getTime() + 7 * 86_400_000);
+  const [pickups, returns, fleet, pending, upcoming, soon, recent] = await Promise.all([
     db.booking.findMany({ where: { status: "CONFIRMED", pickupAt: { gte: start, lt: end } }, include: bookingInclude, orderBy: { pickupAt: "asc" } }),
     db.booking.findMany({ where: { status: "CONFIRMED", returnAt: { gte: start, lt: end } }, include: bookingInclude, orderBy: { returnAt: "asc" } }),
     fleetStatusNow(),
     db.booking.count({ where: { status: "PENDING_PAYMENT" } }),
-    db.booking.count({ where: { status: "CONFIRMED", pickupAt: { gte: end, lt: new Date(end.getTime() + 7 * 86_400_000) } } }),
+    db.booking.count({ where: { status: "CONFIRMED", pickupAt: { gte: end, lt: weekEnd } } }),
+    db.booking.findMany({ where: { status: "CONFIRMED", pickupAt: { gte: end, lt: weekEnd } }, include: bookingInclude, orderBy: { pickupAt: "asc" }, take: 20 }),
+    db.booking.findMany({ where: { status: { in: ["CONFIRMED", "PENDING_PAYMENT"] }, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } }, include: bookingInclude, orderBy: { createdAt: "desc" }, take: 10 }),
   ]);
   const counts = { available: 0, on_rent: 0, maintenance: 0 } as Record<string, number>;
   for (const f of fleet) counts[f.state]++;
-  return { pickups, returns, counts, pending, upcoming, fleetTotal: fleet.length };
+  return { pickups, returns, soon, recent, counts, pending, upcoming, fleetTotal: fleet.length };
 }
 
-export async function listBookings(f: { status?: string; q?: string; from?: string; page?: number }) {
+export async function listBookings(f: { status?: string; q?: string; from?: string; page?: number; all?: boolean }) {
   await connection();
   await requireAdmin();
   const where: Prisma.BookingWhereInput = {};
   if (f.status && f.status in TRANSITIONS) where.status = f.status as BookingStatus;
   if (f.from) where.pickupAt = { gte: dayBounds(f.from).start };
   const q = f.q?.trim();
+  // Default view hides abandoned payment screens (HOLD) and expired holds; they are real bookings only once confirmed.
+  if (!f.status && !q && !f.all) where.status = { notIn: ["HOLD", "EXPIRED"] };
   if (q) {
     where.OR = [
       { ref: { contains: q.toUpperCase() } },
@@ -67,7 +72,7 @@ export async function listBookings(f: { status?: string; q?: string; from?: stri
   }
   const page = Math.max(1, f.page ?? 1);
   const [rows, total] = await Promise.all([
-    db.booking.findMany({ where, include: bookingInclude, orderBy: { pickupAt: "desc" }, take: 50, skip: (page - 1) * 50 }),
+    db.booking.findMany({ where, include: bookingInclude, orderBy: { createdAt: "desc" }, take: 50, skip: (page - 1) * 50 }),
     db.booking.count({ where }),
   ]);
   return { rows, total, page, pages: Math.max(1, Math.ceil(total / 50)) };

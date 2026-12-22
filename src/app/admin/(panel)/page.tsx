@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { dashboard } from "@/server/admin/ops";
-import { tm, StatusBadge } from "../format";
+import { dt, tm, StatusBadge } from "../format";
 
 export default function Dashboard() {
   return (
@@ -35,7 +35,30 @@ async function Inner() {
         <Board title={`Teslim edilecek (${d.pickups.length})`} rows={d.pickups.map((b) => ({ ref: b.ref, time: tm(b.pickupAt), who: `${b.customer?.firstName ?? ""} ${b.customer?.lastName ?? ""}`, car: `${b.model.make} ${b.model.model} · ${b.vehicle.plate}`, where: b.deliveryZone ? `Teslimat: ${b.deliveryAddress ?? b.deliveryZone.name}` : b.pickupLocation.address, status: b.status }))} />
         <Board title={`İade alınacak (${d.returns.length})`} rows={d.returns.map((b) => ({ ref: b.ref, time: tm(b.returnAt), who: `${b.customer?.firstName ?? ""} ${b.customer?.lastName ?? ""}`, car: `${b.model.make} ${b.model.model} · ${b.vehicle.plate}`, where: b.returnLocation.address, status: b.status }))} />
       </div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <List title={`Yeni rezervasyonlar (son 7 gün, ${d.recent.length})`} rows={d.recent.map((b) => ({ ref: b.ref, when: `Oluşturuldu ${dt(b.createdAt)}`, who: `${b.customer?.firstName ?? ""} ${b.customer?.lastName ?? ""}`, car: `${b.model.make} ${b.model.model} · ${b.vehicle.plate}`, range: `${dt(b.pickupAt)} → ${dt(b.returnAt)}`, status: b.status }))} />
+        <List title={`Önümüzdeki 7 gün teslimler (${d.soon.length})`} rows={d.soon.map((b) => ({ ref: b.ref, when: dt(b.pickupAt), who: `${b.customer?.firstName ?? ""} ${b.customer?.lastName ?? ""}`, car: `${b.model.make} ${b.model.model} · ${b.vehicle.plate}`, range: `İade ${dt(b.returnAt)}`, status: b.status }))} />
+      </div>
     </div>
+  );
+}
+
+function List({ title, rows }: { title: string; rows: { ref: string; when: string; who: string; car: string; range: string; status: string }[] }) {
+  return (
+    <section className="rounded-2xl bg-paper p-5">
+      <h2 className="text-lg font-bold">{title}</h2>
+      {rows.length === 0 ? <p className="mt-3 text-sm text-ink-soft">Kayıt yok.</p> : (
+        <ul className="mt-3 divide-y divide-ink/8">
+          {rows.map((r) => (
+            <li key={r.ref} className="py-3 text-sm">
+              <Link href={`/admin/bookings/${r.ref}`} className="font-semibold hover:text-aegean">{r.who.trim() || r.ref}</Link> <StatusBadge s={r.status} />
+              <p className="text-ink-soft">{r.car}</p>
+              <p className="text-ink-soft">{r.when} · {r.range}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

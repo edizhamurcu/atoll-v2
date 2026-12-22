@@ -20,9 +20,9 @@ export default function BookingsPage({ searchParams }: PageProps<"/admin/booking
 async function List({ searchParams }: { searchParams: PageProps<"/admin/bookings">["searchParams"] }) {
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-  const f = { status: one(sp.status), q: one(sp.q), from: one(sp.from), page: Number(one(sp.page) ?? 1) || 1 };
+  const f = { status: one(sp.status), q: one(sp.q), from: one(sp.from), all: one(sp.all) === "1", page: Number(one(sp.page) ?? 1) || 1 };
   const { rows, total, page, pages } = await listBookings(f);
-  const qs = (p: number) => new URLSearchParams({ ...(f.status ? { status: f.status } : {}), ...(f.q ? { q: f.q } : {}), ...(f.from ? { from: f.from } : {}), page: String(p) }).toString();
+  const qs = (p: number) => new URLSearchParams({ ...(f.status ? { status: f.status } : {}), ...(f.q ? { q: f.q } : {}), ...(f.from ? { from: f.from } : {}), ...(f.all ? { all: "1" } : {}), page: String(p) }).toString();
   return (
     <>
       <form className="mt-6 flex flex-wrap gap-3" role="search">
@@ -34,16 +34,17 @@ async function List({ searchParams }: { searchParams: PageProps<"/admin/bookings
         <label className="flex items-center gap-2 text-sm text-ink-soft">Alış tarihi ≥ <input type="date" name="from" defaultValue={f.from} className="field !w-40" /></label>
         <button className="btn-quiet !py-2 text-sm">Filtrele</button>
       </form>
-      <p className="mt-4 text-sm text-ink-soft">{total} kayıt</p>
+      <p className="mt-4 text-sm text-ink-soft">{total} kayıt · en yeni oluşturulan üstte{!f.status && !f.q && (f.all ? <> · <Link className="underline" href="?">Terk edilenleri gizle</Link></> : <> · terk edilen/süresi dolan ödeme ekranları gizli · <Link className="underline" href="?all=1">Hepsini göster</Link></>)}</p>
       <div className="mt-2 overflow-x-auto rounded-2xl bg-paper">
         <table className="w-full min-w-[56rem] text-left text-sm">
           <thead className="border-b border-ink/10 text-ink-soft">
-            <tr>{["Ref", "Müşteri", "Araç", "Alış", "İade", "Tutar", "Durum"].map((h) => <th key={h} scope="col" className="px-4 py-3 font-medium">{h}</th>)}</tr>
+            <tr>{["Ref", "Oluşturma", "Müşteri", "Araç", "Alış", "İade", "Tutar", "Durum"].map((h) => <th key={h} scope="col" className="px-4 py-3 font-medium">{h}</th>)}</tr>
           </thead>
           <tbody>
             {rows.map((b) => (
               <tr key={b.id} className="border-b border-ink/5 hover:bg-stone/60">
                 <td className="px-4 py-3"><Link href={`/admin/bookings/${b.ref}`} className="font-semibold text-aegean hover:underline">{b.ref}</Link>{b.source !== "web" && <span className="ml-1 text-xs text-ink-soft">({b.source})</span>}</td>
+                <td className="px-4 py-3 whitespace-nowrap text-ink-soft">{dt(b.createdAt)}</td>
                 <td className="px-4 py-3">{b.customer ? `${b.customer.firstName} ${b.customer.lastName}` : "—"}<br /><span className="text-ink-soft">{b.customer?.phone}</span></td>
                 <td className="px-4 py-3">{b.model.make} {b.model.model}<br /><span className="text-ink-soft">{b.vehicle.plate}</span></td>
                 <td className="px-4 py-3 whitespace-nowrap">{dt(b.pickupAt)}</td>
