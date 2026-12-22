@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { listBookings } from "@/server/admin/ops";
+import { ActionForm } from "../../action-form";
+import { statusAction } from "../../actions";
 import { dt, gbp, StatusBadge, STATUS_TR } from "../../format";
 
 export default function BookingsPage({ searchParams }: PageProps<"/admin/bookings">) {
@@ -36,9 +38,9 @@ async function List({ searchParams }: { searchParams: PageProps<"/admin/bookings
       </form>
       <p className="mt-4 text-sm text-ink-soft">{total} kayıt · en yeni oluşturulan üstte{!f.status && !f.q && (f.all ? <> · <Link className="underline" href="?">Terk edilenleri gizle</Link></> : <> · terk edilen/süresi dolan ödeme ekranları gizli · <Link className="underline" href="?all=1">Hepsini göster</Link></>)}</p>
       <div className="mt-2 overflow-x-auto rounded-2xl bg-paper">
-        <table className="w-full min-w-[56rem] text-left text-sm">
+        <table className="w-full min-w-[62rem] text-left text-sm">
           <thead className="border-b border-ink/10 text-ink-soft">
-            <tr>{["Ref", "Oluşturma", "Müşteri", "Araç", "Alış", "İade", "Tutar", "Durum"].map((h) => <th key={h} scope="col" className="px-4 py-3 font-medium">{h}</th>)}</tr>
+            <tr>{["Ref", "Oluşturma", "Müşteri", "Araç", "Alış", "İade", "Tutar", "Durum", "İşlem"].map((h) => <th key={h} scope="col" className="px-4 py-3 font-medium">{h}</th>)}</tr>
           </thead>
           <tbody>
             {rows.map((b) => (
@@ -51,6 +53,14 @@ async function List({ searchParams }: { searchParams: PageProps<"/admin/bookings
                 <td className="px-4 py-3 whitespace-nowrap">{dt(b.returnAt)}</td>
                 <td className="px-4 py-3 tabular-nums">{gbp(b.grandTotal)}</td>
                 <td className="px-4 py-3"><StatusBadge s={b.status} /></td>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  {["HOLD", "PENDING_PAYMENT", "CONFIRMED"].includes(b.status) ? (
+                    <ActionForm action={statusAction} submit="İptal et" tone="danger" small confirm={`${b.ref} (${b.model.make} ${b.model.model}) rezervasyonu iptal edilsin mi?`}>
+                      <input type="hidden" name="ref" value={b.ref} />
+                      <input type="hidden" name="status" value="CANCELLED" />
+                    </ActionForm>
+                  ) : <span className="text-ink-soft">—</span>}
+                </td>
               </tr>
             ))}
           </tbody>

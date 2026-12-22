@@ -72,7 +72,7 @@ async function Inner({ params }: { params: PageProps<"/admin/bookings/[ref]">["p
               <h2 className="text-lg font-bold">Durum</h2>
               <div className="mt-3 flex flex-wrap gap-3">
                 {next.map((s) => (
-                  <ActionForm key={s} action={statusAction} submit={STATUS_TR[s]} tone={s === "CANCELLED" || s === "NO_SHOW" ? "danger" : "ink"}>
+                  <ActionForm key={s} action={statusAction} submit={STATUS_TR[s]} tone={s === "CANCELLED" || s === "NO_SHOW" ? "danger" : "ink"} confirm={s === "CANCELLED" ? `${b.ref} rezervasyonu iptal edilsin mi? Araç bu tarihlerde tekrar boşa çıkar.` : s === "NO_SHOW" ? `${b.ref} “gelmedi” olarak işaretlensin mi?` : undefined}>
                     <input type="hidden" name="ref" value={b.ref} />
                     <input type="hidden" name="status" value={s} />
                   </ActionForm>
